@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 
-const API_BASE_URL =
-  import.meta.env.VITE_API_URL || 'http://localhost:3000';
+const API_BASE_URL = (
+  import.meta.env.VITE_API_URL || 'http://localhost:3000'
+).replace(/\/+$/, '');
 
 export default function FormPage({ onAddData }) {
   const [formData, setFormData] = useState({
@@ -15,6 +16,10 @@ export default function FormPage({ onAddData }) {
   const [aiError, setAiError] = useState('');
   const [aiMeta, setAiMeta] = useState(null);
 
+  const [submitting, setSubmitting] = useState(false);
+  const [submitMessage, setSubmitMessage] = useState('');
+  const [submitError, setSubmitError] = useState('');
+
   const handleGenerateDraft = async () => {
     const trimmedPrompt = aiPrompt.trim();
     if (!trimmedPrompt) {
@@ -24,6 +29,8 @@ export default function FormPage({ onAddData }) {
 
     setAiLoading(true);
     setAiError('');
+    setSubmitMessage('');
+    setSubmitError('');
 
     try {
       const response = await fetch(`${API_BASE_URL}/ai/parse-booking`, {
@@ -89,29 +96,48 @@ export default function FormPage({ onAddData }) {
     setAiMeta(null);
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
+    setSubmitMessage('');
+    setSubmitError('');
+
     const trimmedName = formData.name.trim();
     const numericPrice = Number(formData.price);
 
     if (!trimmedName) {
-      alert('Nama lapangan harus diisi!');
+      setSubmitError('Nama lapangan harus diisi!');
       return;
     }
 
     if (!Number.isFinite(numericPrice) || numericPrice <= 0) {
-      alert('Harga per jam harus berupa angka lebih dari 0!');
+      setSubmitError('Harga per jam harus berupa angka lebih dari 0!');
       return;
     }
 
-    if (onAddData) {
-      onAddData({
+    if (!onAddData) {
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      await onAddData({
         ...formData,
         name: trimmedName,
         price: numericPrice,
       });
+      setSubmitMessage('Data lapangan berhasil disimpan.');
+    } catch (err) {
+      setSubmitError(
+        err instanceof Error && err.message
+          ? err.message
+          : 'Gagal menyimpan data lapangan.',
+      );
+    } finally {
+      setSubmitting(false);
     }
   };
+
+  const isBusy = aiLoading || submitting;
 
   return (
     <div className="max-w-xl mx-auto">
@@ -148,7 +174,7 @@ export default function FormPage({ onAddData }) {
           <button
             type="button"
             onClick={handleGenerateDraft}
-            disabled={aiLoading}
+            disabled={isBusy}
             className="bg-slate-800 text-white text-sm py-2 px-4 rounded-md hover:bg-slate-900 disabled:opacity-50 transition"
           >
             {aiLoading ? 'Memproses...' : 'Generate Draft AI'}
@@ -158,7 +184,7 @@ export default function FormPage({ onAddData }) {
             <button
               type="button"
               onClick={handleResetAi}
-              disabled={aiLoading}
+              disabled={isBusy}
               className="border border-slate-300 bg-white text-slate-700 text-sm py-2 px-3 rounded-md hover:bg-slate-100 disabled:opacity-50 transition"
             >
               Reset
@@ -231,12 +257,28 @@ export default function FormPage({ onAddData }) {
             placeholder="Contoh: 150000"
           />
         </div>
+
+        {submitError && (
+          <div
+            role="alert"
+            className="rounded-md bg-red-100 border border-red-300 text-red-800 text-sm p-2.5 break-words"
+          >
+            {submitError}
+          </div>
+        )}
+
+        {submitMessage && (
+          <div className="rounded-md bg-emerald-100 border border-emerald-300 text-emerald-800 text-sm p-2.5 break-words">
+            {submitMessage}
+          </div>
+        )}
+
         <button
           type="submit"
-          disabled={aiLoading}
+          disabled={isBusy}
           className="w-full bg-blue-600 text-white py-2 px-4 rounded-md hover:bg-blue-700 disabled:opacity-50 transition"
         >
-          Simpan Data
+          {submitting ? 'Menyimpan...' : 'Simpan Data'}
         </button>
       </form>
     </div>
